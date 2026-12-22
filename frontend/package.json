@@ -1,0 +1,31 @@
+{
+  "name": "agentmesh-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --experimental-strip-types --test src/model.test.ts",
+    "test:browser": "playwright test"
+  },
+  "dependencies": {
+    "@xyflow/react": "^12",
+    "lucide-react": "^0.468",
+    "react": "^19",
+    "react-dom": "^19",
+    "recharts": "^3",
+    "zustand": "^5"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/vite": "^4",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^5",
+    "tailwindcss": "^4",
+    "typescript": "^5.8",
+    "vite": "^7"
+  }
+}
