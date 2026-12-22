@@ -77,7 +77,7 @@ The simulator uses the persistent project engine, WebSocket feed, and real sched
 | Simulated | Backend demo workers use the same task rules. A mock connector adapter is also available in demo projects. |
 | Automated CLI | AgentMesh supports Codex, Claude Code and Antigravity headless adapters. Check the compatibility report for live verification and sign-in status. |
 
-Use the **Connections** wizard or configure `"mode": "codex"` and `"provider": "OpenAI Codex"`. On Windows the wizard selects `"execution": "propose_files"`: Codex returns structured changes, and AgentMesh applies them inside the assigned worktree. Authenticate through `codex.cmd login` if the npm shim is installed and sign-in is required. Run the connector with an explicitly authorized local Git clone:
+Use **Connections** to configure a worker. Choose **Add worker to device** for each worker, then **Download device profile** to save their independent IDs together. The profile contains no keys. Keep that file for reconnects. For Codex, the wizard selects `"execution": "propose_files"`. Codex returns structured changes, and AgentMesh applies them inside the assigned Git worktree. Authenticate through `codex.cmd login` if the npm shim is installed and sign-in is required. Run the connector with an explicitly authorized local Git clone:
 
 ```sh
 python -m connector --server http://127.0.0.1:8000 --project YOUR_PROJECT_ID --repository ../your-project

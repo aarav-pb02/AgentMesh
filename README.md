@@ -17,6 +17,8 @@ Use Python 3.11+, Node.js 22.12+ or 24+, npm, and Git. The launcher prints the d
 
 [Installation and teammate setup](docs/getting-started.md) · [Launch verification](docs/launch-report.md) · [Provider compatibility](docs/providers.md) · [Project API](docs/mvp-protocol.md)
 
+[Latest integration verification](docs/integration-verification.md) covers restricted Codex file changes, multi-worker profiles and the remaining live-provider checks.
+
 ## Current progress
 
 **35 automated tests passed** in the launch verification — 28 Python, 4 frontend, and 3 Chrome browser tests. **0 npm vulnerabilities** were reported by that run after removing the affected test runner. Four connector processes registered five workers on one computer.
