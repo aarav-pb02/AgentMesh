@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test'
+import {readFile} from 'node:fs/promises'
 
 test('demo shows a real quota handoff and persists across reload',async({page})=>{
  const errors:string[]=[]
@@ -52,7 +53,16 @@ test('network recovery and connection wizard use live server state',async({page}
  await page.getByRole('navigation').getByRole('button',{name:'Connections'}).click()
  await expect(page.getByText(/Database ready/)).toBeVisible({timeout:10000})
  await expect(page.getByRole('heading',{name:'Connect a worker'})).toBeVisible()
+ await page.getByLabel('Worker name').fill('Backend Codex')
+ await page.getByRole('button',{name:'Add worker to device'}).click()
+ await page.getByLabel('Provider',{exact:true}).selectOption('claude')
+ await page.getByLabel('Worker name').fill('Frontend Claude')
+ await page.getByRole('button',{name:'Add worker to device'}).click()
  const downloaded=page.waitForEvent('download')
- await page.getByRole('button',{name:'Download worker profile'}).click()
- expect((await downloaded).suggestedFilename()).toBe('device.json')
+ await page.getByRole('button',{name:'Download device profile'}).click()
+ const download=await downloaded
+ expect(download.suggestedFilename()).toBe('device.json')
+ const profile=JSON.parse(await readFile(await download.path(),'utf8'))
+ expect(profile.agents.map((agent:{mode:string})=>agent.mode)).toEqual(['codex','claude'])
+ expect(new Set(profile.agents.map((agent:{id:string})=>agent.id)).size).toBe(2)
 })

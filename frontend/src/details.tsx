@@ -30,9 +30,11 @@ export function TaskModal({project,task,session,host,action,close}:{project:Proj
  {task.reason&&<p className="notice"><TriangleAlert size={16}/>{task.reason}</p>}<h3>Latest checkpoint</h3>
  {task.checkpoint?<dl className="details">{Object.entries(task.checkpoint).filter(([key,value])=>value&&!['at','agent_id','task_id','version'].includes(key))
  .map(([key,value])=><div key={key}><dt>{label(key)}</dt><dd>{Array.isArray(value)?value.join(', '):String(value)}</dd></div>)}</dl>:<p className="muted">No checkpoint saved for this task.</p>}
- {task.checkpoint?.commit&&<p className="muted">{task.checkpoint.commit_scope==='remote_tracking'
-   ?'The worker found this commit on a local remote-tracking branch. The replacement may need to fetch.'
-   :'This checkpoint is local or its remote availability is unknown. Publish an authorized branch before handing it off.'}</p>}
+ {task.checkpoint?.commit&&<p className="muted">{task.checkpoint.commit_scope==='uncommitted'
+   ?'Changed files are uncommitted. The displayed commit does not include them. Commit reviewed changes before handing off.'
+   :task.checkpoint.commit_scope==='remote_tracking'
+     ?'The worker found this commit on a local remote-tracking branch. The replacement may need to fetch.'
+     :'This checkpoint is local or its remote availability is unknown. Publish an authorized branch before handing it off.'}</p>}
  {(host||ownsAssisted)&&<div className="inline"><Button onClick={()=>void openPrompt()}>Show assignment prompt</Button>
  {prompt&&<Button onClick={()=>{if(navigator.clipboard)void navigator.clipboard.writeText(prompt).then(()=>setNotice('Prompt copied.')).catch(()=>setNotice('Select and copy the prompt below.'));else setNotice('Select and copy the prompt below.')}}><Copy size={15}/> Copy prompt</Button>}</div>}
  {prompt&&<textarea readOnly aria-label="Assignment prompt" value={prompt} rows={6}/>}
