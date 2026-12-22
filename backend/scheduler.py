@@ -58,9 +58,12 @@ def handoff(state, task):
     if checkpoint:
         summary = "\n".join(f"{label}: {checkpoint.get(key) or 'Unknown'}" for key, label in (
             ("completed", "Completed"), ("remaining", "Remaining"), ("branch", "Branch"),
-            ("commit", "Latest reported commit"), ("tests", "Tests"), ("blockers", "Blockers"),
+            ("commit", "Latest reported commit"), ("commit_scope", "Checkpoint scope"),
+            ("tests", "Tests"), ("blockers", "Blockers"),
             ("decisions", "Decisions"), ("files", "Modified files"), ("pull_request", "Pull request"),
         ))
+        if checkpoint.get("commit_scope") == "uncommitted":
+            summary += "\nUncommitted files may be missing from the replacement worktree."
     notes = "\n".join("- " + decision["text"][:1200] for decision in state["decisions"][-3:])
     return (
         f"Project: {state['name']}\nRequirements: {state['prompt']}\n"

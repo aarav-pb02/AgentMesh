@@ -213,6 +213,10 @@ class CodexFilesAdapter(CodexAdapter):
             raise AdapterError("provider_error", "Codex did not return a valid structured file proposal.") from None
         if proposal.blocked:
             raise AdapterError("provider_error", "Codex reported that the task is blocked.")
+        if not proposal.files:
+            raise AdapterError("provider_error", "Codex returned no file changes. Use native or assisted mode for review-only tasks.")
+        if progress:
+            await progress("Structured proposal received; checking the assignment before applying files.")
         write_proposal(workspace, proposal)
         return Result(proposal.summary, result.input_tokens, result.output_tokens, result.cost_usd)
 

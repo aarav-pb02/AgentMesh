@@ -167,8 +167,14 @@ class DeviceConnector:
                 kind = CodexFilesAdapter if mode == "codex" and agent.get("execution") == "propose_files" else ADAPTERS[mode]
                 options = {"budget_usd": task.get("provider_budget_usd")} if kind is ClaudeAdapter else {}
                 adapter = kind(executable, agent.get("model", ""), **options)
+                if self.worktrees is None or path is None:
+                    raise WorkspaceError("Automated execution requires an authorized Git worktree.")
+                await self.worktrees.verify(path, task)
+                self.worktrees.claim_invocation(task)
 
             async def progress(milestone):
+                if path:
+                    await self.worktrees.verify(path, task)
                 metadata = await self.worktrees.checkpoint(path) if path else {}
                 await self.command("checkpoint", {
                     **self._assignment(identifier, task), **metadata, "completed": milestone,

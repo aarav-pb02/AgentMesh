@@ -39,6 +39,30 @@ class Worktrees:
         """Fetch only the origin already configured by the local operator."""
         await git(self.repository, "fetch", "--no-tags", "origin")
 
+    async def verify(self, path, task):
+        identifier, version = UUID(task["id"]), int(task["version"])
+        expected = self.root / f"{identifier.hex[:16]}-v{version}"
+        branch = f"agentmesh/{self.project}/{identifier}-v{version}"
+        if path != expected or path.resolve(strict=True) != expected:
+            raise WorkspaceError("Workspace path no longer matches the assignment.")
+        if await git(path, "branch", "--show-current") != branch:
+            raise WorkspaceError("Workspace branch no longer matches the assignment.")
+        if Path(await git(path, "rev-parse", "--show-toplevel")).resolve() != path:
+            raise WorkspaceError("Existing directory is not an isolated worktree.")
+        args = ("rev-parse", "--path-format=absolute", "--git-common-dir")
+        if Path(await git(path, *args)).resolve() != Path(await git(self.repository, *args)).resolve():
+            raise WorkspaceError("Workspace belongs to a different repository.")
+
+    def claim_invocation(self, task):
+        """Reserve one provider invocation per assignment version on this device."""
+        identifier = UUID(task["id"])
+        marker = self.root / f"{identifier.hex[:16]}-v{int(task['version'])}.started"
+        try:
+            with marker.open("x", encoding="utf-8") as stream:
+                stream.write(str(identifier))
+        except FileExistsError:
+            raise WorkspaceError("This assignment version already invoked a provider. Review its local work before retrying.") from None
+
     async def prepare(self, task):
         identifier, version = UUID(task["id"]), int(task["version"])
         branch = f"agentmesh/{self.project}/{identifier}-v{version}"
@@ -46,10 +70,7 @@ class Worktrees:
         path = self.root / f"{identifier.hex[:16]}-v{version}"
         async with self.lock:
             if path.exists():
-                if path.resolve() != path or await git(path, "branch", "--show-current") != branch:
-                    raise WorkspaceError("Existing workspace does not match the assignment.")
-                if Path(await git(path, "rev-parse", "--show-toplevel")).resolve() != path:
-                    raise WorkspaceError("Existing directory is not an isolated worktree.")
+                await self.verify(path, task)
                 return path
             checkpoint = task.get("checkpoint") or {}
             commit = checkpoint.get("commit")
@@ -77,7 +98,8 @@ class Worktrees:
         conflicts = await git(path, "diff", "--name-only", "--diff-filter=U")
         shared_refs = await git(path, "branch", "-r", "--contains", commit)
         files = sorted(set(tracked.splitlines() + untracked.splitlines()))
-        result = {"branch": branch, "commit": commit, "commit_scope": "remote_tracking" if shared_refs else "local",
+        scope = "uncommitted" if files else "remote_tracking" if shared_refs else "local"
+        result = {"branch": branch, "commit": commit, "commit_scope": scope,
                   "files": [name[:200] for name in files[:25]]}
         if conflicts:
             result["blockers"] = ("Git reports unresolved conflicts: " + conflicts.replace("\n", ", "))[:600]

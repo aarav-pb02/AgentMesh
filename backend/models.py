@@ -104,7 +104,7 @@ class Progress(Input):
     remaining: str = Field("", max_length=3000)
     branch: str = Field("", max_length=180)
     commit: str = Field("", pattern=r"^(?:[a-f0-9]{40})?$")
-    commit_scope: Literal["", "local", "remote_tracking"] = ""
+    commit_scope: Literal["", "local", "remote_tracking", "uncommitted"] = ""
     files: list[Annotated[str, StringConstraints(max_length=200)]] = Field(default_factory=list, max_length=25)
     tests: str = Field("", max_length=600)
     blockers: str = Field("", max_length=600)

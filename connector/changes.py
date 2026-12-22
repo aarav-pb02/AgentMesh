@@ -72,7 +72,10 @@ def _replace(path, data, mode=None):
 def write_proposal(root: Path, proposal: FileProposal) -> list[str]:
     if proposal.blocked:
         raise WorkspaceError("The provider reported that the task is blocked.")
-    root = root.resolve(strict=True)
+    resolved = root.resolve(strict=True)
+    if resolved != root.absolute():
+        raise WorkspaceError("The assignment root cannot be a link.")
+    root = resolved
     planned = {}
     originals = {}
     size = 0
