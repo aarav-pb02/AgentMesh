@@ -66,7 +66,7 @@ export function ConnectionWizard({session}:{session:Session}){
  </div></Panel>
  <Panel title="Connect a worker" icon={Bot} subtitle="Choose a provider and download a profile for the worker laptop.">
  <form className="form" onSubmit={download}>
- <label>Provider<select value={selected} onChange={event=>{setSelected(event.target.value);setNote('')}}>
+ <label>Provider<select aria-label="Provider" value={selected} onChange={event=>{setSelected(event.target.value);setNote('')}}>
  {info?.providers.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
  {provider&&<div className="wizard-check"><p>{provider.detail}</p><p><a href={provider.docs} target="_blank" rel="noreferrer">Official setup and authentication</a></p>
  {provider.login&&<p>On the worker laptop, sign in with <code>{provider.login}</code>.</p>}

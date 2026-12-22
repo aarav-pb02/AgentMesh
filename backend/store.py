@@ -330,7 +330,8 @@ class Store:
             checkpoint = data.model_dump(mode="json", exclude={"input_tokens", "output_tokens", "cost_usd"})
             # Optional metadata from a manual checkpoint remains useful on completion.
             task["checkpoint"] = {**(task["checkpoint"] or {}), **{
-                key: value for key, value in checkpoint.items() if value or key == "version"
+                key: value for key, value in checkpoint.items()
+                if value or key == "version" or (key == "files" and data.commit)
             }, "at": now}
             task.update(status="review" if finish else "in_progress", updated_at=now)
             agent["last_progress"] = now
