@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 280" role="img" aria-labelledby="title desc">
+<title id="title">AgentMesh</title><desc id="desc">The central host transfers a task from a blocked agent to an eligible backup.</desc>
+<style>
+ text{font-family:system-ui,sans-serif}.route{stroke-dasharray:9 7;animation:flow 1.2s linear infinite}.dot{animation:pulse 2.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+ @keyframes flow{to{stroke-dashoffset:-32}}@keyframes pulse{50%{opacity:.45;transform:scale(.75)}}
+ @media(prefers-reduced-motion:reduce){.route,.dot{animation:none}}
+</style>
+<rect x="1" y="1" width="898" height="278" rx="20" fill="#101827" stroke="#293950"/>
+<text x="450" y="62" fill="#edf5ff" font-size="39" font-weight="750" text-anchor="middle">AgentMesh</text>
+<text x="450" y="94" fill="#a6bad4" font-size="16" text-anchor="middle">Coordinate coding workers · Recover interrupted tasks</text>
+<path d="M250 173H341M559 173H650" stroke="#56759b" stroke-width="2"/>
+<path class="route" d="M250 173H341M559 173H650" stroke="#80bdff" stroke-width="3"/>
+<g font-size="14" text-anchor="middle">
+<rect x="39" y="137" width="210" height="73" rx="12" fill="#1d2434" stroke="#754b57"/>
+<text x="144" y="166" fill="#eef3fb" font-weight="650">Original worker</text><text x="144" y="188" fill="#ff9cab">Blocked</text>
+<rect x="342" y="137" width="216" height="73" rx="12" fill="#19314f" stroke="#619ce5"/>
+<text x="450" y="166" fill="#eef3fb" font-weight="650">Central host</text><text x="450" y="188" fill="#9ec9ff">Saved checkpoint</text>
+<rect x="651" y="137" width="210" height="73" rx="12" fill="#193130" stroke="#437e73"/>
+<text x="756" y="166" fill="#eef3fb" font-weight="650">Backup worker</text><text x="756" y="188" fill="#81e3be">Task reassigned</text>
+</g><circle class="dot" cx="823" cy="188" r="4" fill="#81e3be"/>
+<text x="450" y="247" fill="#9fb1c8" font-size="13" text-anchor="middle">Example failover workflow</text>
+</svg>
