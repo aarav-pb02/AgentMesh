@@ -201,8 +201,13 @@ def mount_mvp(app: FastAPI, store: Store, deployment_key: str, tick_seconds=1.0)
 
         try:
             async with asyncio.timeout(8):
-                auth = m.Auth.model_validate(await read(socket))
-                seat = store.authorize(identifier, auth.key)
+                try:
+                    auth = m.Auth.model_validate(await read(socket))
+                    seat = store.authorize(identifier, auth.key)
+                except (MeshError, ValidationError):
+                    await send({"type": "error", "code": "authentication_failed", "fatal": True,
+                                "error": "Project authentication rejected. Use this project's participant connector key, not an invitation or deployment token."})
+                    raise
             limiter = Connection()
 
             async def snapshots():
@@ -268,8 +273,14 @@ def mount_mvp(app: FastAPI, store: Store, deployment_key: str, tick_seconds=1.0)
                     if command != "heartbeat":
                         wake(identifier)
                 except (MeshError, ValidationError, ValueError) as error:
-                    detail = str(error) if isinstance(error, MeshError) else "Invalid connector payload."
-                    await send({"type": "error", "request_id": request_id, "error": detail})
+                    if isinstance(error, ValidationError):
+                        fields = [f"{'.'.join(map(str, item['loc']))}: {item['type']}"
+                                  for item in error.errors(include_input=False)[:6]]
+                        detail = "Invalid connector payload. " + "; ".join(fields)
+                    else:
+                        detail = str(error) if isinstance(error, MeshError) else "Invalid connector payload."
+                    await send({"type": "error", "request_id": request_id, "error": detail,
+                                "fatal": command == "register"})
         except (MeshError, ValidationError):
             await socket.close(code=1008)
         except (TimeoutError, WebSocketDisconnect, OSError):

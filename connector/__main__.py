@@ -5,6 +5,7 @@ from getpass import getpass
 import json
 import os
 from pathlib import Path
+from pydantic import ValidationError
 from urllib.parse import urlsplit, urlunsplit
 from uuid import UUID, uuid4
 
@@ -88,6 +89,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--init", type=Path, help="Create a starter config with unique device and agent IDs.")
     parser.add_argument("--config", type=Path, default=Path(".agentmesh/device.json"))
+    parser.add_argument("--credentials", type=Path, help="Read a private participant credential file instead of prompting.")
     parser.add_argument("--server", default="http://127.0.0.1:8000")
     parser.add_argument("--project", type=UUID)
     parser.add_argument("--repository", type=Path)
@@ -115,8 +117,12 @@ def main():
     try:
         config = RegisterDevice.model_validate_json(options.config.read_text(encoding="utf-8-sig")).model_dump(mode="json")
         address = urlsplit(options.server)
-        if address.scheme not in {"http", "https", "ws", "wss"} or not address.hostname or address.username or address.path not in {"", "/"} or address.query or address.fragment:
+        if address.scheme not in {"http", "https", "ws", "wss"} or not address.hostname or address.username or address.password or address.path not in {"", "/"} or address.query or address.fragment:
             raise ValueError
+    except ValidationError as error:
+        fields = ", ".join(f"{'.'.join(map(str, item['loc']))}: {item['type']}"
+                           for item in error.errors(include_input=False)[:6])
+        parser.error("Invalid device config. " + fields)
     except (ValueError, OSError):
         parser.error("Use a valid device config and a host URL such as http://127.0.0.1:8000.")
     automated = {agent["mode"] for agent in config["agents"] if agent["mode"] in MODE_TO_TOOL}
@@ -128,7 +134,16 @@ def main():
                               fetch_origin=options.fetch_origin) if options.repository else None
     except (OSError, WorkspaceError):
         parser.error("The local repository or workspace path is unavailable.")
-    key = os.getenv("AGENTMESH_PROJECT_KEY") or getpass("Project access key: ")
+    if options.credentials:
+        try:
+            credentials = json.loads(options.credentials.read_text(encoding="utf-8-sig"))
+            if credentials["project_id"] != str(options.project) or not isinstance(credentials["key"], str):
+                raise ValueError
+            key = credentials["key"]
+        except (ValueError, KeyError, TypeError, OSError):
+            parser.error("Use a participant credential file for the project selected by --project.")
+    else:
+        key = os.getenv("AGENTMESH_PROJECT_KEY") or getpass("Project connector key (not deployment token or invitation): ")
     url = urlunsplit(("wss" if address.scheme in {"https", "wss"} else "ws", address.netloc,
                       f"/api/v1/projects/{options.project}/live", "", ""))
     connector = DeviceConnector(url, key.strip(), config, workspace, executables, heartbeat=options.heartbeat)

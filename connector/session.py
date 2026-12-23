@@ -1,6 +1,7 @@
 """Multiplex local workers on one persistent AgentMesh connection."""
 import asyncio
 import json
+import re
 from time import monotonic
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -15,7 +16,9 @@ from connector.workspace import WorkspaceError
 
 
 class ConnectorError(Exception):
-    pass
+    def __init__(self, message, *, retryable=True):
+        super().__init__(message)
+        self.retryable = retryable
 
 
 class DeviceConnector:
@@ -33,6 +36,7 @@ class DeviceConnector:
         self.snapshot = {}
         self.inbox = {}
         self.ready = False
+        self.authenticated = None
 
     async def command(self, kind, payload):
         if self.socket is None:
@@ -59,8 +63,14 @@ class DeviceConnector:
             try:
                 async with connect(self.url, proxy=None, max_size=4_000_000, open_timeout=5, close_timeout=2) as socket:
                     self.socket = socket
+                    self.authenticated = asyncio.get_running_loop().create_future()
                     await socket.send(json.dumps({"key": self.key, "after": self.last_sequence}))
                     reader = asyncio.create_task(self._listen(socket))
+                    try:
+                        async with asyncio.timeout(8):
+                            await asyncio.shield(self.authenticated)
+                    except TimeoutError:
+                        raise ConnectorError("Authentication timed out. Check the host address and project ID.") from None
                     await self.command("register", self.config)
                     self.ready = True
                     self.display(f"Connected. Registered {len(self.agents)} local worker(s).")
@@ -69,7 +79,12 @@ class DeviceConnector:
                     for job in done:
                         job.result()
             except (ConnectorError, WebSocketException, TimeoutError, OSError) as error:
-                self.display(f"Connection interrupted ({type(error).__name__}).")
+                reason = str(error).replace(self.key, "[redacted]") if self.key else str(error)
+                reason = re.sub(r"[\x00-\x1f\x7f]", " ", reason)[:500]
+                self.display(f"Connection interrupted ({type(error).__name__}): {reason}")
+                if isinstance(error, ConnectorError) and not error.retryable:
+                    self.display("Connection stopped. Correct the reported configuration or key, then reconnect.")
+                    return
             finally:
                 self.ready, self.socket = False, None
                 jobs = [job for job in (reader, pulse, *self.runs.values()) if job is not None]
@@ -79,6 +94,11 @@ class DeviceConnector:
                 self.runs.clear()
                 self.assignments.clear()
                 self.workspaces.clear()
+                if self.authenticated is not None:
+                    if self.authenticated.done() and not self.authenticated.cancelled():
+                        self.authenticated.exception()
+                    else:
+                        self.authenticated.cancel()
             if monotonic() - start >= 15:
                 delay = 1
             self.display(f"Reconnecting in {delay}s.")
@@ -91,8 +111,22 @@ class DeviceConnector:
             await asyncio.sleep(self.heartbeat)
 
     async def _listen(self, socket):
+        try:
+            await self._receive_messages(socket)
+        finally:
+            code = socket.close_code
+            message = ("Authentication rejected. Use the connector key for this project and participant; "
+                       "deployment tokens and invitation keys cannot authenticate a connector.") if code == 1008 else (
+                       f"WebSocket closed (code {code or 'unknown'}). Check the host and server logs.")
+            for future in [self.authenticated, *self.pending.values()]:
+                if future is not None and not future.done():
+                    future.set_exception(ConnectorError(message, retryable=code != 1008))
+
+    async def _receive_messages(self, socket):
         async for raw in socket:
             envelope = json.loads(raw)
+            if envelope["type"] in {"snapshot", "authenticated"} and self.authenticated is not None and not self.authenticated.done():
+                self.authenticated.set_result(None)
             if envelope["type"] == "snapshot":
                 self.snapshot = envelope["data"]
                 if self.ready:
@@ -101,9 +135,11 @@ class DeviceConnector:
                 self._messages(envelope["data"], self.snapshot)
             else:
                 future = self.pending.get(envelope.get("request_id"))
+                if envelope["type"] == "error" and not envelope.get("request_id"):
+                    future = self.authenticated
                 if future is not None and not future.done():
                     if envelope["type"] == "error":
-                        future.set_exception(ConnectorError(envelope["error"]))
+                        future.set_exception(ConnectorError(envelope["error"], retryable=not envelope.get("fatal", False)))
                     else:
                         future.set_result(None)
 
