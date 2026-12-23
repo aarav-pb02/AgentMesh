@@ -19,6 +19,8 @@ Use Python 3.11+, Node.js 22.12+ or 24+, npm, and Git. The launcher prints the d
 
 [Latest integration verification](docs/integration-verification.md) covers restricted Codex file changes, multi-worker profiles and the remaining live-provider checks.
 
+If the dashboard joins successfully but the Python connector fails, see the [LAN connector guide](docs/lan-connector.md). The connector now reports authentication and registration rejection reasons. Use the participant's connector key for the selected project. After a local credential rotation, **Open saved project → Import private access file** can restore the existing dashboard session.
+
 ## Current progress
 
 **35 automated tests passed** in the launch verification — 28 Python, 4 frontend, and 3 Chrome browser tests. **0 npm vulnerabilities** were reported by that run after removing the affected test runner. Four connector processes registered five workers on one computer.

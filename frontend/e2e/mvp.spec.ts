@@ -39,6 +39,22 @@ test('mobile landing and join validation',async({page})=>{
  await expect(page.getByRole('alert')).toHaveText('Project or invitation is invalid.')
 })
 
+test('renewed participant access file opens the existing project',async({page,request})=>{
+ const response=await request.post('/api/v1/projects',{data:{
+   name:'Access file fixture',prompt:'Verify a private access file',demo:false,
+   deployment_key:process.env.AGENTMESH_E2E_TOKEN!,
+ }})
+ expect(response.status()).toBe(201)
+ const credentials=await response.json()
+ await page.goto('/')
+ await page.getByRole('button',{name:'Open saved project'}).click()
+ await page.getByLabel('Import private access file').setInputFiles({
+   name:'participant.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(credentials)),
+ })
+ await expect(page.getByRole('heading',{name:'Command center'})).toBeVisible()
+ await expect(page.getByText('Live connection',{exact:true})).toBeVisible()
+})
+
 test('network recovery and connection wizard use live server state',async({page})=>{
  await page.goto('/')
  await page.getByRole('button',{name:'Launch demo'}).click()

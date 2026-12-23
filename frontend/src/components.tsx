@@ -17,6 +17,20 @@ export function Modal({title,close,children}:{title:string;close:()=>void;childr
  <div className="modal-head"><h2>{title}</h2><button className="icon-button" onClick={close} aria-label="Close"><X size={20}/></button></div>{children}</section></div>}
 export function EntryForm({mode,close,complete}:{mode:Entry;close:()=>void;complete:(session:Session)=>void}){
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
+ async function importAccess(file:File) {
+   setBusy(true);setError('')
+   try {
+     if(file.size>16000)throw new Error()
+     const record=JSON.parse(await file.text())
+     if(typeof record.project_id!=='string'||typeof record.key!=='string')throw new Error()
+     const verified=await api<Project>('/projects/'+encodeURIComponent(record.project_id),undefined,
+       {key:record.key,project_id:record.project_id,name:'',role:'',participant_id:''})
+     complete({key:record.key,project_id:verified.id,name:verified.participant.name,
+       role:verified.participant.role,participant_id:verified.participant.id,
+       ...(verified.participant.role==='host'&&typeof record.invite==='string'?{invite:record.invite}:{})})
+   } catch {setError('Could not open this access file. Choose the renewed participant JSON for this host.')}
+   finally {setBusy(false)}
+ }
  async function submit(e:FormEvent<HTMLFormElement>){
    e.preventDefault();setBusy(true);setError('')
    const form=new FormData(e.currentTarget), value=(k:string)=>String(form.get(k)??'')
@@ -36,6 +50,8 @@ export function EntryForm({mode,close,complete}:{mode:Entry;close:()=>void;compl
    } catch(failure){setError((failure as Error).message)} finally{setBusy(false)}
  }
  return <Modal title={mode==='reopen'?'Open a saved project':mode==='join'?'Join a project':mode==='demo'?'Launch a simulated demo':'Create a project'} close={close}><form className="form" onSubmit={submit}>
+ {mode==='reopen'&&<label>Import private access file<input type="file" accept=".json,application/json" disabled={busy}
+   onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void importAccess(file)}}/></label>}
  {mode==='demo'&&<p className="muted">Five simulated workers use the live scheduler and recovery engine. No provider account is needed.</p>}
  {mode!=='reopen'&&<label>Display name<input name="participant" defaultValue={mode==='join'?'':'Host'} autoFocus required maxLength={80}/></label>}
  {mode==='join'||mode==='reopen'?<><label>Project ID<input name="project" required/></label><label>{mode==='reopen'?'Project access key':'Invitation key'}<input name="invite" type="password" required/></label></>:<>
