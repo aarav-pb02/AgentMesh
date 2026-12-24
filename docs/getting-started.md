@@ -1,5 +1,7 @@
 # AgentMesh
 
+This earlier walkthrough is retained for context. Start with the [maintained getting-started guide](GETTING_STARTED.md); see the [current provider matrix](providers/PROVIDER_INTEGRATION.md) for ACP verification.
+
 AgentMesh coordinates AI coding workers on one laptop or across a team on a trusted local network. A project host reviews a task plan, workers receive assignments through local connectors, and the dashboard streams messages, checkpoints and recovery events. SQLite keeps project state and history across server restarts.
 
 ## Quick start
@@ -128,7 +130,7 @@ The local integration suite opens real loopback sockets and starts four independ
 
 ## Limits and next steps
 
-- Bind only to a private or loopback address. The MVP uses plain HTTP/WebSocket on the LAN. Credentials, prompts and checkpoints travel unencrypted. Keep access keys and deployment tokens private. Public deployment needs encrypted transport, stronger participant identity, revocation, and operational hardening.
+- Bind only to a private or loopback address. The MVP uses plain HTTP/WebSocket on the LAN. Credentials, prompts and checkpoints travel unencrypted. Keep access keys and deployment tokens private. Public deployment needs encrypted transport, stronger participant identity and operational hardening.
 - Run a single host process. SQLite stores durable project data. Workspace files remain local and the host cannot recover a commit that was never made accessible to another worker.
 - Request caps govern scheduler-issued assignments. Claude can enforce a configured monetary limit through its CLI. AgentMesh holds the remaining reservation when a run ends without a cost report. Unknown costs and subscription balances remain unknown. Assisted workers rely on people to report progress and usage limits.
 - GitHub connectivity uses the operator's authorized Git workflow. Background GitHub API sync, automatic pull request creation and merging remain outside the launcher. Mailbox messages arrive at assignment boundaries. Interactive ACP/MCP messaging is a future extension.

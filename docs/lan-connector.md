@@ -9,7 +9,7 @@ Use the participant's connector key and exact project ID. Deployment tokens crea
 The existing laptop .agentmesh/device.json is a valid manual Antigravity profile. In PowerShell at the AgentMesh folder:
 
 ~~~powershell
-.\.venv\Scripts\python.exe -u -m connector --server http://192.168.1.11:8000 --project PROJECT_ID --config .agentmesh\device.json
+.\.venv\Scripts\python.exe -u -m connector --server http://192.168.1.23:8000 --project PROJECT_ID --config .agentmesh\device.json
 ~~~
 
 Enter the participant connector key only at the prompt. Alternatively, add --credentials followed by the private participant JSON path. The file must name the selected project. Success prints Connected. Registered 1 local worker(s).

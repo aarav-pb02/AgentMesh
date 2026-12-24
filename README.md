@@ -1,69 +1,164 @@
-<p align="center"><img src="docs/media/agentmesh-flow.svg" alt="AgentMesh status diagram showing a task transferred from a blocked worker to an eligible backup" width="900"></p>
+<p align="center"><img src="docs/assets/logos/agentmesh.svg" alt="AgentMesh connected-node logo" width="88"></p>
+<p align="center"><img src="docs/assets/banner.svg" alt="AgentMesh — independent workers, shared project context, one coordination layer" width="960"></p>
+<p align="center">
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache_2.0-818cf8"></a>
+  <img alt="Python 3.11 or newer" src="https://img.shields.io/badge/Python-3.11%2B-38bdf8">
+  <img alt="FastAPI and React" src="https://img.shields.io/badge/FastAPI_%2B_React-local_network-38bdf8">
+  <a href="docs/TESTING.md"><img alt="Status: experimental MVP" src="https://img.shields.io/badge/status-experimental_MVP-a78bfa"></a>
+</p>
 
 # AgentMesh
 
-AgentMesh coordinates AI coding workers across devices. A central host assigns tasks, saves checkpoints, and transfers unfinished work when a worker disconnects or reports that it cannot continue. Several workers can share one laptop, and teammates can connect from other devices over a trusted LAN.
+**Coordinate coding workers across your own computers, with reviewed tasks, shared checkpoints and visible recovery.**
 
-## Try the demo
+AgentMesh is a trusted-LAN collaboration prototype. A Python host owns the project state. Local connectors register workers, receive assignments and run supported coding tools in Git worktrees. A React dashboard shows progress, messages and failures. The host does not perform AI inference: each automated worker uses the separately authorized provider account on its own device.
 
-From the project folder in Windows PowerShell:
+[Start here](docs/GETTING_STARTED.md) · [How it works](WORKING.md) · [Architecture](docs/ARCHITECTURE.md) · [Troubleshooting](docs/troubleshooting/README.md) · [Verification report](docs/ENGINEERING_REVIEW.md)
+
+## Why build it?
+
+A team can have several useful coding tools but no shared view of who is doing what, what a stopped worker left behind, or which task is safe to resume. AgentMesh puts those coordination details in a project that outlives a single terminal session.
+
+Its distinguishing choices are local execution, provider-independent scheduling, versioned assignment ownership and explicit checkpoint provenance. You can register several workers on one device or distribute them across independently authorized devices. It is not a pooled-credit service, and it never bypasses provider quotas.
+
+## What works today
+
+| Area | Implementation and evidence |
+| --- | --- |
+| Project access | Host/member roles, invitations, hashed participant keys, access-file download, revocation and renewal; HTTP, WebSocket and browser fixtures |
+| Communication | Authenticated project snapshots, replay, direct messages and broadcasts; server-side participant and project boundaries |
+| Scheduling | Capability matching, dependency gates, request caps, host fallback, versioned leases and host review |
+| Recovery | Reported failures trigger recovery; missing heartbeats use configurable warning/offline thresholds; controlled fixtures verify failover |
+| Local execution | Git worktrees per task version, validated Codex proposals, streamed provider updates and cancellation |
+| Persistence | SQLite project snapshots, checkpoints and filtered event history |
+| Dashboard | Live overview, task board, worker setup, communication and recovery views |
+
+**Evidence boundary:** the two-device dashboard join was reported by the operator. New physical desktop connector execution, successful live coding, two-provider collaboration and live-provider failover are still unverified. Historical percentage estimates are not completion measurements.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    UI[Browser dashboards] <-->|HTTP and project WebSocket| HOST[FastAPI host]
+    HOST <--> DB[(SQLite state and events)]
+    HOST <-->|Authenticated project WebSocket| LAP[Laptop connector]
+    HOST <-->|Authenticated project WebSocket| PC[Desktop connector]
+    LAP <-->|ACP JSON-RPC over stdio| AGY[Antigravity sandbox]
+    PC <-->|CLI JSONL| CODEX[Codex sandbox]
+    AGY --> WT1[Versioned Git worktree]
+    CODEX --> WT2[Versioned Git worktree]
+```
+
+Codex and Antigravity exchange project information through AgentMesh. There is no direct provider-to-provider channel. The original `/ws` room-chat protocol is also retained, separately from `/api/v1/projects/{id}/live`. [All architecture and lifecycle diagrams](docs/DIAGRAMS.md).
+
+## See the interface
+
+![Actual browser capture of the simulated demo dashboard](docs/assets/screenshots/dashboard-demo.png)
+
+*Real application capture from the automated Chrome test, using a temporary database and simulated workers. It is not evidence of live AI execution.*
+
+![Conceptual network message animation](docs/assets/animations/network.gif)
+
+*Original conceptual illustration: messages pass through the host. Static fallback: [network architecture](docs/assets/diagrams/network.svg). [Task assignment, recovery and collaboration animations](docs/VISUAL_ASSETS.md) are illustrations, not recorded provider sessions.*
+
+## Quick start on Windows
+
+Requires Python **3.11+**, Node.js **22.12+**, npm and Git. Run in the source folder containing `requirements.txt`.
 
 ```powershell
+git clone --branch working_mesh https://github.com/aarav-pb02/AgentMesh.git
+cd AgentMesh
 .\setup.ps1
 .\start.ps1
 ```
 
-Use Python 3.11+, Node.js 22.12+ or 24+, npm, and Git. The launcher prints the dashboard URL. Select **Launch demo → Start project → Exhaust Atlas quota** to see Relay take over the backend task. The demo runs against the real scheduler and database with simulated workers, so it uses no provider allowance.
+Setup creates or reuses `.venv`, installs missing Python packages, builds the dashboard and prepares SQLite. Existing `.env` configuration and deployment tokens are preserved. If local script execution is blocked, use the explicit commands in [host setup](docs/HOST_SETUP.md); no machine-wide policy change is needed.
 
-[Installation and teammate setup](docs/getting-started.md) · [Launch verification](docs/launch-report.md) · [Provider compatibility](docs/providers.md) · [Project API](docs/mvp-protocol.md)
+Open the URL printed by the launcher, normally `http://127.0.0.1:8000`. Open `.env` privately to obtain the deployment token; never paste it into chat or a public issue. Choose **Launch demo**, enter the token locally, then **Start project**. Demo workers and failures are simulated and use no AI provider credits.
 
-[Latest integration verification](docs/integration-verification.md) covers restricted Codex file changes, multi-worker profiles and the remaining live-provider checks.
+```powershell
+.\status.ps1
+.\stop.ps1
+```
 
-If the dashboard joins successfully but the Python connector fails, see the [LAN connector guide](docs/lan-connector.md). The connector now reports authentication and registration rejection reasons. Use the participant's connector key for the selected project. After a local credential rotation, **Open saved project → Import private access file** can restore the existing dashboard session.
+[macOS/Linux commands](docs/HOST_SETUP.md) · [Worker-only installation](docs/WORKER_SETUP.md) · [Beginner walkthrough](docs/GETTING_STARTED.md).
 
-The [participant authentication report](docs/participant-authentication.md) documents validated access-file downloads, stale-session handling, individual key regeneration and the no-usage connector check.
+## Connect another computer
 
-## Current progress
+Bind the host to its private IPv4 address; `192.168.1.23` is an example, not a configured address:
 
-**35 automated tests passed** in the launch verification — 28 Python, 4 frontend, and 3 Chrome browser tests. **0 npm vulnerabilities** were reported by that run after removing the affected test runner. Four connector processes registered five workers on one computer.
+```powershell
+.\start.ps1 -BindHost 192.168.1.23 -Port 8000
+```
 
-These are approximate development estimates from the launch report. A 100% row refers to the current local MVP scope. Physical testing and live provider verification have separate rows.
+If the managed server is already on another address, stop it gracefully first. On the other computer, open the host URL, join using the project invitation, and download **participant-access.json** plus a **device.json** profile from Connections. These files serve different purposes: access identifies the participant; the device profile defines workers.
 
-| Area | Estimate | Evidence or remaining work |
-| --- | ---: | --- |
-| Backend infrastructure | 100% | Local FastAPI host and SQLite persistence verified |
-| Frontend and dashboard | 100% | Production build and Chrome workflows passed |
-| Communication system | 100% | Room-scoped WebSockets, message history and replay verified |
-| Task scheduling | 100% | Capability matching, dependencies and request limits verified |
-| Automatic failure recovery | 100% | Local quota and heartbeat scenarios verified |
-| Installation and startup | 100% | Windows scripts, port fallback and graceful shutdown verified |
-| Git collaboration | 75% | Isolated worktrees verified. Cross-laptop checkpoint transfer remains to be tested |
-| Codex integration | 65% | Signed-in CLI reached the provider. Windows blocked direct edits. Structured-file mode passed a mocked test |
-| Claude Code integration | 35% | Adapter and fixtures exist. Live CLI installation, sign-in and execution are unverified |
-| Antigravity integration | 35% | Headless adapter and assisted workflow exist. Live execution is unverified |
-| Real AI-to-AI collaboration | 25% | Queued requests and replies are delivered at assignment boundaries. Live multi-provider work remains unverified |
-| Physical multi-laptop testing | 15% | Local multi-process test passed. Four physical laptops remain untested |
+```powershell
+.\setup.ps1 -WorkerOnly
+$accessFile = Read-Host 'Full path to participant-access.json'
+$profileFile = Read-Host 'Full path to device.json'
+$access = Get-Content -Raw -LiteralPath $accessFile | ConvertFrom-Json
+.\worker.ps1 -Server http://192.168.1.23:8000 -Project $access.project_id -Config $profileFile -Credentials $accessFile -Check
+```
 
-## Next milestones
+Start with a **manual** worker. Remove `-Check` to register it without calling an AI. Automated workers additionally need `-Repository` pointing at an authorized local Git clone and may receive paid assignments immediately. [Complete Wi-Fi/Ethernet two-device walkthrough](docs/MULTI_DEVICE_SETUP.md).
 
-Keep the current dashboard and focus on real execution. Work through these milestones in order.
+## AI provider compatibility
 
-1. **Prove Codex can write and test a file.** Use a disposable Git worktree. Preserve Windows sandbox protections and verify AgentMesh’s structured-file mode with an approved live request.
-2. **Connect Claude Code.** Install and sign in through the official CLI. Verify one task, a worktree edit and the usage report.
-3. **Connect Antigravity.** Test the documented headless interface. Use assisted mode where workspace approvals require a person.
-4. **Run a two-provider project.** Give the workers separate tasks and verify that they exchange a technical contract and produce compatible output.
-5. **Test real-worker failover.** Use a controlled stop or configured limit, then verify that the replacement resumes from a checkpoint and the old assignment cannot overwrite it.
-6. **Connect four physical laptops.** Verify registration, message delivery, checkpoints, recovery and Git handoff on the same trusted LAN.
-7. **Add interactive communication.** Evaluate supported ACP or MCP interfaces. Keep queued handoffs available for providers that accept messages only between assignments.
+| Provider | Automated interface | Current verification |
+| --- | --- | --- |
+| OpenAI Codex CLI | JSONL subprocess; native workspace mode or validated structured-file proposals | Mocked execution, file application, checkpoint and recovery tests pass. Historical live request reached Codex but Windows workspace approval blocked writing. Successful live coding remains unverified. |
+| Google Antigravity CLI | ACP v1, `agy acp --stdio --sandbox` | Native CLI 1.6.4 and protocol initialization verified. Sessions, permissions, messages and cancellation pass mocked stdio tests. No generation prompt submitted in this release. |
+| Claude Code | CLI streamed JSON with a local tool allowlist and optional monetary limit | Adapter fixtures pass; installed/authenticated live execution remains unverified. |
+| Gemini CLI, OpenCode, Ollama | Assisted/manual handoff | Discovery entries only; no automated execution adapter. |
 
-## How it works
+[Full capability matrix](docs/providers/PROVIDER_INTEGRATION.md) · [Codex](docs/providers/CODEX.md) · [Antigravity ACP](docs/providers/ANTIGRAVITY.md).
 
-| Component | Responsibility |
-| --- | --- |
-| FastAPI host | Authenticates participants, routes events and schedules work |
-| SQLite | Stores tasks, checkpoints, decisions and activity history |
-| Python connector | Registers workers, renews leases and runs authorized local adapters |
-| React dashboard | Shows workers, assignments, recovery events and usage |
-| Git worktrees | Keep different task assignment versions in separate branches and directories |
+## Collaboration and recovery
 
-Keep deployment tokens, provider credentials, local databases and private task logs out of Git. The default binds to loopback. The LAN MVP uses unencrypted HTTP and WebSockets. Use a trusted private network.
+The host reviews the plan, starts scheduling and approves completed work. Tasks wait for completed dependencies. Eligible workers need every requested capability, spare budget and no conflicting active assignment. A host-marked worker is a fallback after other eligible workers.
+
+Connectors route `/send` and `/ask` messages immediately through the host. Automated adapters receive queued messages at the next assignment interaction and may return a bounded `AGENTMESH_MESSAGES` outbox. Mid-generation conversational interruption is not implemented. [A frontend/backend API-contract example](docs/AGENT_COMMUNICATION.md).
+
+Heartbeats run separately from provider execution. Defaults warn after 30 seconds and mark offline after 60 seconds. Silence means missing connectivity or liveness, not confirmed quota exhaustion. Explicit provider errors can flag a task sooner. Reassignments preserve checkpoint metadata and increment the assignment version; stale completion reports are rejected. [Recovery rules](docs/FAILURE_RECOVERY.md).
+
+Checkpoints identify branch, commit, file list, progress, tests and blockers. An **uncommitted** checkpoint is not a transferable patch. Git publication, fetch, conflict resolution and merging remain explicit operator actions; AgentMesh does not automatically push or merge. [Checkpoint semantics](docs/CHECKPOINTS.md) · [Git workflow](docs/GIT_WORKFLOW.md).
+
+## Technology and source map
+
+Python, FastAPI, Uvicorn, Asyncio, WebSockets, Pydantic, SQLAlchemy/SQLite; React, TypeScript, Vite, Zustand, React Flow and Recharts; Pytest, Node's test runner and Playwright.
+
+```text
+backend/      project API, persistence and deterministic scheduler
+connector/    local workers, provider adapters, mailbox and Git worktrees
+server/       launch/configuration and original room-chat service
+client/       original terminal room-chat client
+shared/       original protocol validation and settings
+frontend/     dashboard and browser tests
+tests/        protocol, authentication, scheduling and provider fixtures
+docs/         guides, engineering evidence, troubleshooting and visual assets
+examples/     public, validated configuration templates without credentials
+```
+
+## Security and privacy
+
+Use a trusted private network. This prototype serves unencrypted HTTP/WebSocket traffic; anyone able to observe that traffic may see project credentials and messages. Do not expose it publicly, forward router ports or relax firewall rules automatically. Keys are bearer credentials, not verified personal identities.
+
+Provider credentials stay on each worker. Project access is checked before registration and on subsequent commands; keys can be revoked or regenerated. Sandboxes and versioned worktrees reduce risk, but provider tools and authorized repository content remain trusted inputs. Antigravity sensitive-operation permissions require explicit local allow-once approval; unattended requests fail closed. [Security policy, limits and credential renewal](SECURITY.md).
+
+## Validate the project
+
+```powershell
+.\test.ps1 -Browser -Channel chrome
+.\.venv\Scripts\python.exe scripts/check_release.py
+```
+
+The release report records actual backend/frontend/browser results, the initial Windows test-path failures, excluded paid tests, and remaining verification gaps. Nothing here claims successful physical-device coding. [Testing guide](docs/TESTING.md) · [Engineering review](docs/ENGINEERING_REVIEW.md).
+
+## Next steps and contributions
+
+Near-term work: approved live Codex writes, approved Antigravity task execution, two-provider project/failover exercises, then physical-device acceptance. Future work includes supported interactive messaging and transport hardening. [Roadmap](docs/ROADMAP.md).
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before changing adapters or scheduling. Report failures with redacted diagnostics and reproduction steps. Preserve the distinction between fixture, simulated, operator-reported and live evidence.
+
+Licensed under [Apache License 2.0](LICENSE). Existing attribution is preserved. See [CHANGELOG.md](CHANGELOG.md) for the release history and [documentation index](docs/INDEX.md) for every guide.

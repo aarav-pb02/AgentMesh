@@ -1,5 +1,7 @@
 # Participant connector authentication verification
 
+Historical verification record. Use [current authentication](AUTHENTICATION.md) and [worker setup](WORKER_SETUP.md) for the maintained workflow. Addresses below are public examples.
+
 ## Confirmed issues
 
 A participant key is minted by the project join endpoint, stored as a SHA-256 hash in SQLite, and returned to the joining browser. The connector must present the exact key to the same project on the same host. Worker permissions and device profile checks occur after authentication. A profile error cannot produce the authentication-envelope rejection.
@@ -23,9 +25,9 @@ Updating code does not rotate keys or alter existing tasks. Existing LAN traffic
 Run from the existing AgentMesh source folder. The host uses its existing database and .env.
 
 ~~~powershell
-.stop.ps1
-.start.ps1 -BindHost 192.168.1.11 -Port 8000
-.status.ps1
+.\stop.ps1
+.\start.ps1 -BindHost 192.168.1.23 -Port 8000
+.\status.ps1
 ~~~
 
 Open the existing project and select Connections. Use Download participant access file only from the participant session that will run the worker. If the browser says the session is revoked, use Open saved project with a current private access file. The host can regenerate a participant's access by its ID. It is unnecessary to create a new project.
@@ -36,8 +38,8 @@ From the PC's Git clone, update the application and its Python dependencies:
 
 ~~~powershell
 git pull --ff-only
-.setup.ps1 -WorkerOnly
-..venvScriptspython.exe -m connector --version
+.\setup.ps1 -WorkerOnly
+.\.venv\Scripts\python.exe -m connector --version
 ~~~
 
 Open the LAN dashboard on the PC and sign in as the PC participant. In Connections, download participant-access.json. Then run the following. The two prompts ask for file paths, not credential values. No key is printed.
@@ -46,7 +48,7 @@ Open the LAN dashboard on the PC and sign in as the PC participant. In Connectio
 $accessFile = Read-Host "Full path to participant-access.json"
 $profileFile = Read-Host "Full path to your device.json"
 $participant = Get-Content -Raw -LiteralPath $accessFile | ConvertFrom-Json
-..venvScriptspython.exe -m connector --server http://192.168.1.11:8000 --project $participant.project_id --config $profileFile --credentials $accessFile --check
+.\.venv\Scripts\python.exe -m connector --server http://192.168.1.23:8000 --project $participant.project_id --config $profileFile --credentials $accessFile --check
 ~~~
 
 The expected result is that HTTP and WebSocket checks both pass for the same member ID. On an older host, the check explains that access verification is missing. Update and restart that host.

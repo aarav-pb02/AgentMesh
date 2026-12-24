@@ -10,3 +10,18 @@ frontend/dist/
 frontend/playwright-report/
 frontend/test-results/
 .agentmesh/
+
+# Private credentials and local runtime variants
+.env.*
+!.env.example
+**/host-access*.json
+**/participant-access*.json
+**/device.json
+*.db
+*.db-*
+*.log
+*.pem
+*.key
+venv/
+node_modules/
+.agentmesh-worktrees/

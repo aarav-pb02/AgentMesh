@@ -1,5 +1,7 @@
 # AgentMesh launch report
 
+Historical snapshot; provider availability and counts below describe that earlier run. See [current engineering review](ENGINEERING_REVIEW.md) and [provider matrix](providers/PROVIDER_INTEGRATION.md).
+
 AgentMesh is running locally at [http://127.0.0.1:8000](http://127.0.0.1:8000). The Windows launcher opened the dashboard and verified HTTP 200 and the health endpoint. The existing deployment token and project database were preserved.
 
 ## Verification summary

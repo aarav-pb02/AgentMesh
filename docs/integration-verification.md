@@ -1,5 +1,7 @@
 # Provider integration verification
 
+Historical snapshot; provider availability and counts below describe that earlier run. See [current engineering review](ENGINEERING_REVIEW.md) and [provider matrix](providers/PROVIDER_INTEGRATION.md).
+
 ## What changed
 
 The Codex structured-file mode keeps provider tools in read-only mode. The connector verifies the assigned path, Git root, branch, and shared Git repository before starting a provider. It checks the assignment with the host again before applying a proposal. It rejects empty proposals, linked roots, absolute paths, traversal, protected paths, and writes outside the checkout. File proposals are capped by count and size. The version-specific worktree keeps stale local work separate even if ownership changes during a local write.
