@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 
 
@@ -33,12 +34,25 @@ MODE_TO_TOOL = {profile.mode: key for key, profile in CATALOG.items() if profile
 
 def resolve_tool(name: str) -> tuple[str, ...] | None:
     profile = CATALOG[name]
+    if name == "agy" and os.getenv("AGENTMESH_AGY_EXECUTABLE"):
+        path = Path(os.environ["AGENTMESH_AGY_EXECUTABLE"])
+        if path.is_absolute() and path.is_file() and (os.name != "nt" or path.suffix.lower() == ".exe"):
+            return (str(path),)
+        return None
     if os.name != "nt":
         executable = shutil.which(name)
         return (executable,) if executable else None
     executable = shutil.which(name + ".exe")
     if executable:
         return (executable,)
+    if name == "agy":
+        # The native installer need not refresh an already-running host's PATH.
+        roots = [Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")),
+                 Path.home() / "AppData" / "Local"]
+        for root in roots:
+            executable = root / "agy" / "bin" / "agy.exe"
+            if executable.is_file():
+                return (str(executable),)
     shim = shutil.which(name + ".cmd") or shutil.which(name + ".ps1")
     if not shim:
         return None
@@ -86,6 +100,8 @@ async def inspect_provider(key):
     code, _, _ = await _check(command, "--version") if command else (None, "", "")
     installed = bool(command or shutil.which(key + ".cmd"))
     runnable = code == 0
+    if runnable and key == "agy":
+        runnable = await antigravity_compatible(command)
     if runnable and key == "codex":
         status, output, diagnostic = await _check(command, "login", "status")
         combined = (output + diagnostic).lower()
@@ -104,7 +120,8 @@ async def inspect_provider(key):
     if not installed:
         detail = "Install the provider on the worker laptop using the official instructions."
     elif not runnable:
-        detail = "A launcher was found, but AgentMesh could not run its version check."
+        detail = ("Antigravity needs CLI 1.6.4+ with acp --stdio --sandbox. Run agy --version and agy acp --help locally."
+                  if key == "agy" else "A launcher was found, but AgentMesh could not run its version check.")
     elif auth == "not_signed_in":
         detail = "Sign in through the provider CLI on the worker laptop."
     elif auth == "unknown":
@@ -116,6 +133,17 @@ async def inspect_provider(key):
         "runnable": runnable, "authentication": auth, "docs": profile.docs,
         "login": profile.login, "detail": detail,
     }
+
+
+async def antigravity_compatible(command):
+    """Local help/version only: does not start a session or submit a prompt."""
+    code, output, _ = await _check(command, "--version")
+    version = re.search(r"\b(\d+)\.(\d+)\.(\d+)\b", output)
+    if code != 0 or not version or tuple(map(int, version.groups())) < (1, 6, 4):
+        return False
+    code, output, diagnostic = await _check(command, "acp", "--help")
+    help_text = output + diagnostic
+    return code == 0 and "--stdio" in help_text and "--sandbox" in help_text
 
 
 async def discover():

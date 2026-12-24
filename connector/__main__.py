@@ -30,6 +30,8 @@ HELP = """/status
 /recover AGENT
 /send AGENT RECIPIENT|all MESSAGE
 /ask AGENT RECIPIENT QUESTION
+/approve REQUEST_ID
+/deny REQUEST_ID
 /quit"""
 
 
@@ -50,6 +52,8 @@ async def terminal(connector):
                 return
             if command == "/help":
                 print(HELP)
+            elif command in {"/approve", "/deny"} and len(parts) == 2:
+                connector.decide_permission(parts[1], command == "/approve")
             elif command == "/status":
                 for worker in connector.snapshot.get("agents", []):
                     print(f"{worker['name']} · {worker['status']} · {worker['id']}")
@@ -74,6 +78,7 @@ async def terminal(connector):
 
 
 async def run(connector, headless):
+    connector.interactive_permissions = not headless
     if headless:
         await connector.run()
         return

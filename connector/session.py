@@ -37,6 +37,40 @@ class DeviceConnector:
         self.inbox = {}
         self.ready = False
         self.authenticated = None
+        self.interactive_permissions = False
+        self.permissions = {}
+
+    async def request_permission(self, tool, options):
+        if not self.interactive_permissions:
+            return None  # Headless connectors cannot grant permissions.
+        allowed = [item for item in options if item.get("kind") == "allow_once"]
+        if not allowed:
+            return None
+        token = str(uuid4())
+        future = asyncio.get_running_loop().create_future()
+        self.permissions[token] = (future, allowed[0]["optionId"])
+        details = json.dumps(tool, ensure_ascii=True).replace(self.key, "[redacted]")
+        if len(details) > 6000:
+            self.permissions.pop(token, None)
+            future.cancel()
+            self.display("Antigravity permission denied: operation is too large to review here.")
+            return None
+        self.display(f"Antigravity permission {token}: {details}")
+        self.display(f"Review the operation locally. /approve {token} grants once; /deny {token} rejects. Expires in 120 seconds.")
+        try:
+            async with asyncio.timeout(120):
+                return await future
+        except TimeoutError:
+            return None
+        finally:
+            self.permissions.pop(token, None)
+            future.cancel()
+
+    def decide_permission(self, token, approved):
+        entry = self.permissions.get(token)
+        if entry is None or entry[0].done():
+            raise ConnectorError("Permission request expired or does not exist.")
+        entry[0].set_result(entry[1] if approved else None)
 
     async def command(self, kind, payload):
         if self.socket is None:
@@ -220,8 +254,14 @@ class DeviceConnector:
 
             teammates = [worker for worker in self.snapshot.get("agents", []) if worker["id"] != identifier]
             context = inbox_prompt(self.inbox.get(identifier, []), teammates)
+            async def permission(tool, options):
+                await self.worktrees.verify(path, task)
+                decision = await self.request_permission(tool, options)
+                await self.worktrees.verify(path, task)
+                return decision
             result = await adapter.run(task["handoff"] + "\nIf blocked, begin your final response with AGENTMESH_BLOCKED." + context,
-                                       path, progress=progress)
+                                       path, progress=progress,
+                                       **({"permission": permission} if mode == "antigravity" else {}))
             summary, outgoing = parse_outbox(result.summary, task["id"], task["version"])
             for message in outgoing:
                 try:

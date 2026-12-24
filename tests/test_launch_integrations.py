@@ -43,13 +43,9 @@ def test_claude_stream_preserves_cost_and_disables_shell(tmp_path, monkeypatch):
     assert classify("connection reset") == "network_failure"
 
 
-def test_antigravity_uses_documented_stream_envelope():
+def test_antigravity_uses_sandboxed_acp():
     adapter = AntigravityAdapter("agy")
-    assert json.loads(adapter.encode_prompt("Fixture")) == {"event":"user","message":{"content":"Fixture"}}
-    assert "--sandbox" in adapter.arguments()
-    state = {}
-    adapter.consume({"event":"result","result":{"status":"SUCCESS","response":"Ready","usage":{"input_tokens":4}}}, state)
-    assert state == {"summary":"Ready","usage":{"input_tokens":4}}
+    assert adapter.arguments() == ["acp", "--stdio", "--sandbox"]
 
 
 def test_structured_file_proposal_checks_all_paths_before_writing(tmp_path):

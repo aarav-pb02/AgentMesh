@@ -45,7 +45,7 @@ def classify(value):
     patterns = (
         ("quota", ("insufficient_quota", "usage_limit_reached", "usage limit", "quota exceeded")),
         ("budget", ("budget limit reached", "error_max_budget_usd")),
-        ("authentication", ("not logged in", "authentication failed", "invalid api key", "unauthorized", "401")),
+        ("authentication", ("not logged in", "authentication failed", "authentication required", "auth_required", "invalid api key", "unauthorized", "401")),
         ("rate_limit", ("rate limit", "rate_limit", "429", "too many requests")),
         ("network_failure", ("econnrefused", "connection reset", "name resolution", "network error")),
         ("service_failure", ("overloaded", "service unavailable", "internal server error", "503")),
@@ -261,25 +261,11 @@ class AntigravityAdapter(JsonStreamAdapter):
     name = "Google Antigravity"
 
     def arguments(self):
-        options = ["--model", self.model] if self.model else []
-        return ["--input-format", "stream-json", "--output-format", "stream-json",
-                "--mode", "default", "--sandbox", "--disable-slash-commands", *options]
+        return ["acp", "--stdio", "--sandbox"]
 
-    def encode_prompt(self, prompt):
-        return (json.dumps({"event": "user", "message": {"content": prompt}}) + "\n").encode()
-
-    def consume(self, event, state):
-        kind = event.get("event")
-        if kind == "result":
-            result = event.get("result") or {}
-            summary = result.get("response")
-            if isinstance(summary, str):
-                state["summary"] = summary[:6000]
-            state["usage"] = result.get("usage") or {}
-            if result.get("status") != "SUCCESS":
-                state["failure"] = str(result.get("error") or "Unsuccessful Antigravity result.")[:4096]
-        elif kind == "step_update":
-            return "Antigravity streamed a task update."
+    async def run(self, prompt, workspace, *, progress=None, permission=None):
+        from connector.acp import run_acp
+        return await run_acp(self, prompt, workspace, progress=progress, permission=permission)
 
 
 ADAPTERS = {"codex": CodexAdapter, "claude": ClaudeAdapter, "antigravity": AntigravityAdapter}
