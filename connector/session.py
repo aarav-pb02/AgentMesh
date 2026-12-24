@@ -139,7 +139,9 @@ class DeviceConnector:
                     future = self.authenticated
                 if future is not None and not future.done():
                     if envelope["type"] == "error":
-                        future.set_exception(ConnectorError(envelope["error"], retryable=not envelope.get("fatal", False)))
+                        code = envelope.get("code")
+                        detail = (f"[{code}] " if code else "") + envelope["error"]
+                        future.set_exception(ConnectorError(detail, retryable=not envelope.get("fatal", False)))
                     else:
                         future.set_result(None)
 

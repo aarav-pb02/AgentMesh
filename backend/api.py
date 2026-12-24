@@ -9,7 +9,7 @@ from secrets import compare_digest
 import shutil
 from uuid import UUID
 
-from fastapi import APIRouter, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, FastAPI, Header, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
@@ -59,13 +59,19 @@ def mount_mvp(app: FastAPI, store: Store, deployment_key: str, tick_seconds=1.0)
 
     @app.exception_handler(MeshError)
     async def mesh_error(_request, error):
-        return JSONResponse({"detail": str(error)}, status_code=error.status)
+        return JSONResponse({"detail": str(error), "code": error.code}, status_code=error.status)
+
+    def authorize_key(project, key):
+        if isinstance(key, str) and compare_digest(deployment_key.encode(), key.encode()):
+            raise MeshError("This is the server deployment token. Download your participant access file in Connections.",
+                            403, "deployment_token")
+        return store.authorize(str(project), key)
 
     def authorization(project, header):
         scheme, _, key = (header or "").partition(" ")
         if scheme.lower() != "bearer" or not 16 <= len(key) <= 160:
-            raise MeshError("A valid project access key is required.", 403)
-        return store.authorize(str(project), key)
+            raise MeshError("A valid project access key is required.", 403, "missing_key")
+        return authorize_key(project, key)
 
     @router.post("/projects", status_code=201)
     async def create(data: m.CreateProject):
@@ -84,6 +90,45 @@ def mount_mvp(app: FastAPI, store: Store, deployment_key: str, tick_seconds=1.0)
     @router.get("/projects/{project}/history")
     async def history(project: UUID, after: int = 0, token: str | None = Header(None, alias="Authorization")):
         return store.history(str(project), authorization(project, token), after=max(0, after))
+
+    @router.get("/projects/{project}/access")
+    async def access(project: UUID, response: Response,
+                     token: str | None = Header(None, alias="Authorization")):
+        seat = authorization(project, token)
+        response.headers["Cache-Control"] = "no-store"
+        return {"project_id": str(project), "participant_id": seat["id"], "name": seat["name"],
+                "role": seat["role"], "protocol_version": 1}
+
+    @router.post("/projects/{project}/access/rotate")
+    async def regenerate(project: UUID, token: str | None = Header(None, alias="Authorization")):
+        seat = authorization(project, token)
+        result = store.regenerate_access(str(project), seat)
+        wake(str(project))
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+    @router.post("/projects/{project}/participants/{participant}/access")
+    async def participant_access(project: UUID, participant: UUID, token: str | None = Header(None, alias="Authorization")):
+        seat = authorization(project, token)
+        store._host(seat)
+        result = store.regenerate_access(str(project), seat, str(participant))
+        wake(str(project))
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+    @router.post("/projects/{project}/participants/{participant}/revoke")
+    async def revoke(project: UUID, participant: UUID, token: str | None = Header(None, alias="Authorization")):
+        store.revoke_access(str(project), authorization(project, token), str(participant))
+        wake(str(project))
+        return {"ok": True}
+
+    @router.get("/projects/{project}/participants")
+    async def participants(project: UUID, token: str | None = Header(None, alias="Authorization")):
+        seat = authorization(project, token)
+        store._host(seat)
+        from backend.store import seats
+        from sqlalchemy import select
+        with store.engine.connect() as conn:
+            rows = conn.execute(select(seats.c.id, seats.c.name, seats.c.role).where(seats.c.project == str(project)))
+            return [dict(row._mapping) for row in rows]
 
     @router.get("/projects/{project}/readiness")
     async def readiness(project: UUID, token: str | None = Header(None, alias="Authorization")):
@@ -203,10 +248,12 @@ def mount_mvp(app: FastAPI, store: Store, deployment_key: str, tick_seconds=1.0)
             async with asyncio.timeout(8):
                 try:
                     auth = m.Auth.model_validate(await read(socket))
-                    seat = store.authorize(identifier, auth.key)
-                except (MeshError, ValidationError):
-                    await send({"type": "error", "code": "authentication_failed", "fatal": True,
-                                "error": "Project authentication rejected. Use this project's participant connector key, not an invitation or deployment token."})
+                    seat = authorize_key(identifier, auth.key)
+                except (MeshError, ValidationError) as error:
+                    code = error.code if isinstance(error, MeshError) else "protocol_mismatch"
+                    detail = str(error) if isinstance(error, MeshError) else "Invalid authentication envelope. Update the connector to match this server."
+                    await send({"type": "error", "code": code, "fatal": True,
+                                "error": "Project authentication rejected. " + detail})
                     raise
             limiter = Connection()
 
@@ -214,6 +261,13 @@ def mount_mvp(app: FastAPI, store: Store, deployment_key: str, tick_seconds=1.0)
                 cursor = auth.after
                 while True:
                     signal.clear()
+                    try:
+                        authorize_key(identifier, auth.key)
+                    except MeshError:
+                        await send({"type": "error", "code": "session_revoked", "fatal": True,
+                                    "error": "This participant session was revoked. Reopen with a renewed access file."})
+                        await socket.close(code=1008)
+                        return
                     snapshot = store.view(identifier, seat)
                     if cursor is not None:
                         while batch := store.history(identifier, seat, after=cursor, limit=60):
@@ -237,12 +291,13 @@ def mount_mvp(app: FastAPI, store: Store, deployment_key: str, tick_seconds=1.0)
             while not writer.done():
                 message = await read(socket)
                 request_id = str(message.get("request_id", ""))[:80]
+                command = message.get("type")
                 try:
+                    authorize_key(identifier, auth.key)
                     if not limiter.allow_request():
                         await send({"type": "error", "request_id": request_id, "error": "Rate limit exceeded."})
                         await socket.close(code=1008)
                         return
-                    command = message.get("type")
                     if not isinstance(command, str) or command not in COMMANDS:
                         raise MeshError("Unknown connector command.", 400)
                     if command != "register" and device_id is None:
@@ -279,8 +334,14 @@ def mount_mvp(app: FastAPI, store: Store, deployment_key: str, tick_seconds=1.0)
                         detail = "Invalid connector payload. " + "; ".join(fields)
                     else:
                         detail = str(error) if isinstance(error, MeshError) else "Invalid connector payload."
+                    auth_failure = isinstance(error, MeshError) and error.code in {
+                        "unknown_or_revoked_key", "wrong_project", "deployment_token", "invalid_key_format"}
                     await send({"type": "error", "request_id": request_id, "error": detail,
-                                "fatal": command == "register"})
+                                "code": error.code if isinstance(error, MeshError) else "invalid_payload",
+                                "fatal": command == "register" or auth_failure})
+                    if auth_failure:
+                        await socket.close(code=1008)
+                        return
         except (MeshError, ValidationError):
             await socket.close(code=1008)
         except (TimeoutError, WebSocketDisconnect, OSError):

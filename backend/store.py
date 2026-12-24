@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from hashlib import sha256
 from secrets import compare_digest, token_urlsafe
+import re
 from time import time
 from uuid import uuid4
 
@@ -25,9 +26,10 @@ events = Table("events", metadata, Column("seq", Integer, primary_key=True),
 
 
 class MeshError(Exception):
-    def __init__(self, message, status=409):
+    def __init__(self, message, status=409, code="request_rejected"):
         super().__init__(message)
         self.status = status
+        self.code = code
 
 
 def digest(value):
@@ -78,11 +80,49 @@ class Store:
             return self._seat(conn, project, data.participant, "member")
 
     def authorize(self, project, key):
+        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,160}", key):
+            raise MeshError("The connector key has invalid characters or length. Download a validated access file; copy only the key value when entering it manually.",
+                            403, "invalid_key_format")
         with self.engine.connect() as conn:
-            row = conn.execute(select(seats).where(seats.c.key_hash == digest(key), seats.c.project == project)).mappings().first()
-        if not row:
-            raise MeshError("A valid project access key is required.", 403)
+            row = conn.execute(select(seats).where(seats.c.key_hash == digest(key))).mappings().first()
+            if row and row["project"] != project:
+                raise MeshError("This project access key belongs to a different project. Use the project ID in its access file.",
+                                403, "wrong_project")
+            if not row:
+                invitation = conn.execute(select(projects.c.id).where(
+                    projects.c.id == project, projects.c.invite_hash == digest(key))).first()
+                if invitation:
+                    raise MeshError("This is a project invitation. Join the project, then download your participant access file.",
+                                    403, "invitation_key")
+                raise MeshError("A valid project access key is required. This key is unknown or revoked on this server. Reopen your current participant session or obtain a renewed access file.",
+                                403, "unknown_or_revoked_key")
         return {"id": row["id"], "name": row["name"], "role": row["role"]}
+
+    def regenerate_access(self, project, seat, participant=None):
+        target = participant or seat["id"]
+        if target != seat["id"]:
+            self._host(seat)
+        key = token_urlsafe(32)
+        with self.engine.begin() as conn:
+            row = conn.execute(select(seats).where(seats.c.project == project, seats.c.id == target)).mappings().first()
+            if row is None:
+                raise MeshError("Participant was not found in this project.", 404)
+            conn.execute(update(seats).where(seats.c.project == project, seats.c.id == target).values(key_hash=digest(key)))
+            self._emit(conn, project, self.clock())("participant.key_regenerated", "Participant access was regenerated",
+                                                   audience=[seat["id"], target])
+        return dict(key=key, project_id=project, participant_id=target, name=row["name"], role=row["role"])
+
+    def revoke_access(self, project, seat, participant):
+        self._host(seat)
+        if participant == seat["id"]:
+            raise MeshError("Use regenerate access for your own host key to retain access.")
+        with self.engine.begin() as conn:
+            result = conn.execute(update(seats).where(seats.c.project == project, seats.c.id == participant).values(
+                key_hash=digest(token_urlsafe(32))))
+            if not result.rowcount:
+                raise MeshError("Participant was not found in this project.", 404)
+            self._emit(conn, project, self.clock())("participant.key_revoked", "Participant access was revoked",
+                                                   audience=[seat["id"], participant])
 
     def invite(self, project, seat):
         self._host(seat)
