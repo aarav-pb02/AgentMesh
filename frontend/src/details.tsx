@@ -5,6 +5,7 @@ import {Button,Empty,Feed,Modal,Panel,Status} from './components'
 import {active,label,modeLabel,recoverableWorkers,time,type Agent,type Project,type Session,type Task} from './model'
 import {api} from './store'
 import {ConnectionWizard} from './ConnectionWizard'
+import {ConnectorAccess,ParticipantAccess} from './ConnectorAccess'
 
 export function TaskModal({project,task,session,host,action,close}:{project:Project;task:Task;session:Session;host:boolean;action:(action:string,task?:string,agent?:string)=>void;close:()=>void}){
  const [worker,setWorker]=useState('')
@@ -89,15 +90,15 @@ export function Repository({project,select}:{project:Project;select:(task:Task)=
  <td>{task.checkpoint?.commit?.slice(0,12)??'—'}</td><td>{task.checkpoint?.files?.join(', ')??'—'}</td><td>{task.checkpoint?.tests??'—'}</td>
  <td>{task.checkpoint?.pull_request?.startsWith('https://')?<a href={task.checkpoint.pull_request} target="_blank" rel="noreferrer">Open pull request</a>:'—'}</td><td>{task.checkpoint?.blockers??'—'}</td></tr>)}</tbody></table></div></Panel>}
 export function Connections({session,project}:{session:Session;project:Project}){
- const [show,setShow]=useState(false),[note,setNote]=useState(''),[invite,setInvite]=useState(session.invite??'')
+ const [note,setNote]=useState(''),[invite,setInvite]=useState(session.invite??'')
  async function copy(value:string){try{await navigator.clipboard.writeText(value);setNote('Copied to clipboard.')}catch{setNote('Clipboard unavailable. Select and copy the displayed text.')}}
  async function rotate(){try{const result=await api<{invite:string}>('/projects/'+project.id+'/invite',{},session);setInvite(result.invite);setNote('Invitation renewed.')}catch(error){setNote((error as Error).message)}}
  return <div className="page-stack"><Panel title="Project access" icon={Link2}><div className="connection-body">
  <label>Project ID<div className="copy-row"><code>{project.id}</code><Button onClick={()=>void copy(project.id)}><Copy size={15}/> Copy</Button></div></label>
  {session.role==='host'&&<label>Invitation<div className="copy-row"><code>{invite||'No invitation saved in this session.'}</code>
  {invite&&<Button onClick={()=>void copy(invite)}><Copy size={15}/> Copy</Button>}<Button onClick={()=>void rotate()}>Renew invitation</Button></div></label>}
- <div className="inline"><Button onClick={()=>setShow(!show)}>{show?'Hide connector key':'Show connector key'}</Button>
- {show&&<><code className="wrap">{session.key}</code><Button onClick={()=>void copy(session.key)}><Copy size={15}/> Copy</Button></>}</div>
+ <ConnectorAccess session={session}/>
+ {session.role==='host'&&<ParticipantAccess session={session}/>}
  {note&&<p role="status" className="muted">{note}</p>}<h3>Connect a laptop</h3><p>Run the host on its private Wi-Fi address. Join the project on the other laptop, then reveal its connector key here.</p>
  <pre>{'python -m connector --init .agentmesh/device.json\npython -m connector --server '+location.origin+' --project '+project.id}</pre>
  <p>Enter the connector key at the terminal prompt. Add workers with unique IDs to the device config.</p>
