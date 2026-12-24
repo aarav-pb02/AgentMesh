@@ -124,6 +124,8 @@ def test_codex_stream_contract_and_credential_filter(tmp_path, monkeypatch):
     monkeypatch.setenv("AGENTMESH_PROJECT_KEY", token_hex(24))
     launch = asyncio.create_subprocess_exec
     async def fake_process(executable, *args, **kwargs):
+        if args == ("exec", "--help"):
+            return await launch(sys.executable, "-c", "print('--json --sandbox --ephemeral --no-subagents --output-schema')", **kwargs)
         assert "--json" in args and "--sandbox" in args and "workspace-write" in args
         assert args[-1] == "-"
         return await launch(sys.executable, str(wrapper), **kwargs)

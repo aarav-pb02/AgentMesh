@@ -74,6 +74,8 @@ def test_codex_proposal_stream_writes_files_without_provider_usage(tmp_path, mon
         encoding="utf-8")
     launch = asyncio.create_subprocess_exec
     async def redirected(executable, *args, **kwargs):
+        if args == ("exec", "--help"):
+            return await launch(sys.executable, "-c", "print('--json --sandbox --ephemeral --no-subagents --output-schema')", **kwargs)
         assert "read-only" in args and "--output-schema" in args
         assert "--dangerously-bypass-approvals-and-sandbox" not in args
         return await launch(sys.executable, str(script), **kwargs)

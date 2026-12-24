@@ -23,6 +23,8 @@ Search by error text, identifier or symptom. Cases below distinguish observed er
 | AM-015 | [Git commands ran in the source copy instead of the Git checkout](AM-015-source-vs-git-checkout.md) | Execution location corrected; no application code change needed. |
 | AM-016 | [A documentation rewrite introduced mixed text encoding](AM-016-documentation-encoding.md) | Corrected; release check validates published text. |
 
+Recent Codex-only investigation: [AM-017 — independent CLI works but automated worker blocks](AM-017-codex-launch-and-stream-errors.md). It includes local diagnostics, confirmed launch/parser defects, limits of the available desktop evidence and update/recovery commands.
+
 ## Preventive troubleshooting — not claimed as encountered
 
 These useful checks have no retained evidence of an actual occurrence in this review. They are not listed as fixed incidents.

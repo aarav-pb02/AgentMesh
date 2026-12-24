@@ -32,7 +32,41 @@ CATALOG = {
 MODE_TO_TOOL = {profile.mode: key for key, profile in CATALOG.items() if profile.mode != "assisted"}
 
 
+def resolve_codex() -> tuple[str, ...] | None:
+    """Respect PATH order and resolve native/npm Codex without a command shell."""
+    override = os.getenv("AGENTMESH_CODEX_EXECUTABLE")
+    if override:
+        path = Path(override)
+        return (str(path),) if path.is_absolute() and path.is_file() and (os.name != "nt" or path.suffix.lower() == ".exe") else None
+    executable = shutil.which("codex")
+    if os.name != "nt":
+        return (executable,) if executable else None
+    executable = executable or shutil.which("codex.exe") or shutil.which("codex.cmd") or shutil.which("codex.ps1")
+    if not executable:
+        return None
+    path = Path(executable)
+    if path.suffix.lower() == ".exe":
+        return (str(path),)
+    if path.suffix.lower() not in {".cmd", ".ps1"}:
+        return None
+    entry = path.parent / "node_modules" / "@openai" / "codex" / "bin" / "codex.js"
+    arch = "arm64" if platform.machine().lower() in {"arm64", "aarch64"} else "x64"
+    package = f"codex-win32-{arch}"
+    roots = [entry.parents[2] / package / "vendor",  # npm-hoisted optional package
+             entry.parents[1] / "node_modules" / "@openai" / package / "vendor",
+             entry.parents[1] / "vendor"]
+    for root in roots:
+        for pattern in ("*/codex/codex.exe", "*/bin/codex.exe"):
+            binary = next(iter(root.glob(pattern)), None)
+            if binary is not None and binary.is_file():
+                return (str(binary),)
+    node = shutil.which("node.exe")
+    return (node, str(entry)) if node and entry.is_file() else None
+
+
 def resolve_tool(name: str) -> tuple[str, ...] | None:
+    if name == "codex":
+        return resolve_codex()
     profile = CATALOG[name]
     if name == "agy" and os.getenv("AGENTMESH_AGY_EXECUTABLE"):
         path = Path(os.environ["AGENTMESH_AGY_EXECUTABLE"])

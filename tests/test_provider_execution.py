@@ -35,6 +35,7 @@ def test_no_usage_provider_execution(tmp_path):
     ]
     fixture.write_text(
         "import json, sys\n"
+        "if '--help' in sys.argv:\n    print('--json --sandbox --ephemeral --no-subagents --output-schema'); sys.exit()\n"
         "assert 'read-only' in sys.argv and '--output-schema' in sys.argv\n"
         "assert 'probe.py' in sys.stdin.read()\n"
         f"files = {files!r}\n"

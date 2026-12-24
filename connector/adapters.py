@@ -166,27 +166,49 @@ class CodexAdapter(JsonStreamAdapter):
         super().__init__(executable, model, timeout)
         self.sandbox = "read-only" if read_only else "workspace-write"
         self.schema = schema
+        self.no_subagents = False
+
+    async def run(self, prompt, workspace, *, progress=None):
+        from connector.codex_runtime import run_codex
+        return await run_codex(self, prompt, workspace, progress=progress)
 
     def arguments(self):
         options = ["--model", self.model] if self.model else []
         if self.schema is not None:
             options.extend(("--output-schema", str(self.schema)))
+        # Use the same authorized user configuration as an independent CLI run.
+        # Sandbox and noninteractive approval policy remain explicit overrides.
+        features = ["--no-subagents"] if self.no_subagents else []
         return ["-a", "never", "exec", "--json", "--sandbox", self.sandbox,
-                "--ignore-user-config", "--no-subagents", "--ephemeral", *options, "-"]
+                "--ephemeral", *features, *options, "-"]
 
     def consume(self, event, state):
         kind = event.get("type")
-        item = event.get("item") or {}
+        item = event.get("item") if isinstance(event.get("item"), dict) else {}
         if kind == "item.completed":
             if item.get("type") == "agent_message":
-                maximum = 100000 if self.schema is not None else 6000
-                state["summary"] = str(item.get("text", ""))[:maximum]
+                text = item.get("text", "")
+                if not isinstance(text, str):
+                    state["failure"] = "Codex returned a non-text final agent message."
+                    state["terminal_failure"] = True
+                elif self.schema is not None and len(text) > 400000:
+                    state["failure"] = "Codex structured output exceeds the local size limit."
+                    state["terminal_failure"] = True
+                else:
+                    state["summary"] = text if self.schema is not None else text[:6000]
             elif item.get("type") in {"file_change", "command_execution"}:
                 return "Codex completed a workspace operation."
         elif kind == "turn.completed":
             state["usage"] = event.get("usage", {})
+            state["completed"] = True
+            if not state.get("terminal_failure"):
+                state["failure"] = ""  # A recovered stream error is not a failed turn.
         elif kind in {"error", "turn.failed"}:
-            state["failure"] = str(event.get("error") or event.get("message") or "")[:4096]
+            from connector.codex_runtime import redact
+            error = event.get("error") or event.get("message") or "Unspecified Codex error."
+            state["failure"] = redact(error.get("message", error) if isinstance(error, dict) else error)
+            if kind == "turn.failed":
+                state["terminal_failure"] = True
 
 
 class CodexFilesAdapter(CodexAdapter):
@@ -209,10 +231,16 @@ class CodexFilesAdapter(CodexAdapter):
             )
         try:
             proposal = FileProposal.model_validate_json(result.summary)
-        except ValidationError:
-            raise AdapterError("provider_error", "Codex did not return a valid structured file proposal.") from None
+        except ValidationError as error:
+            from connector.codex_runtime import failure
+            fields = "; ".join(f"{'.'.join(map(str, item['loc']))}: {item['type']}"
+                               for item in error.errors(include_input=False)[:6])
+            raise failure("provider_error", "structured output", "Invalid file proposal: " + fields,
+                          command=self.command, workspace=workspace, prompt=prompt) from None
         if proposal.blocked:
-            raise AdapterError("provider_error", "Codex reported that the task is blocked.")
+            from connector.codex_runtime import failure
+            raise failure("provider_error", "structured output", "Task blocked: " + proposal.summary,
+                          command=self.command, workspace=workspace, prompt=prompt)
         if not proposal.files:
             raise AdapterError("provider_error", "Codex returned no file changes. Use native or assisted mode for review-only tasks.")
         if progress:
